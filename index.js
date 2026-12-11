@@ -1,116 +1,51 @@
 
 const http = require("http");
 
-const STK = process.env.STK;
-const BANK = process.env.BANK || "ICB";
 const API_KEY = process.env.API_KEY;
 
-const donHang = {};
+let sanPham = "";
+let trangThai = "CHUA_BAT_DAU";
 
 const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://localhost");
 
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-
-    if (req.method === "OPTIONS") {
-        res.writeHead(204);
-        res.end();
-        return;
-    }
-
+    // Danh thuc Render
     if (req.method === "GET" && url.pathname === "/") {
-        res.writeHead(200, {
-            "Content-Type": "text/plain; charset=utf-8"
-        });
-        res.end("May ban nuoc QR server dang hoat dong");
+        res.writeHead(200, { "Content-Type": "text/plain" });
+        res.end("SAN_SANG");
     }
 
-    else if (req.method === "POST" && url.pathname === "/tao-don") {
-        let body = "";
+    // Bat dau luot mua
+    else if (req.method === "GET" && url.pathname === "/bat-dau") {
+        const sp = url.searchParams.get("sanPham");
 
-        req.on("data", data => body += data);
+        if (sp !== "TRA" && sp !== "CAPHE") {
+            res.writeHead(400);
+            res.end("SAN_PHAM_KHONG_HOP_LE");
+            return;
+        }
 
-        req.on("end", () => {
-            try {
-                const don = JSON.parse(body);
-                const maDon = "DH" + Date.now();
+        sanPham = sp;
+        trangThai = "CHO_THANH_TOAN";
 
-                let gia = 0;
-
-                if (don.sanPham === "Tra") gia = 10000;
-                else if (don.sanPham === "Ca phe") gia = 15000;
-
-                if (gia === 0) {
-                    res.writeHead(400);
-                    res.end(JSON.stringify({
-                        loi: "San pham khong hop le"
-                    }));
-                    return;
-                }
-
-                if (!STK || !API_KEY) {
-                    res.writeHead(500);
-                    res.end(JSON.stringify({
-                        loi: "Server chua duoc cau hinh"
-                    }));
-                    return;
-                }
-
-                const qr = "https://qr.sepay.vn/img?acc=" + encodeURIComponent(STK)
-                    + "&bank=" + encodeURIComponent(BANK)
-                    + "&amount=" + gia
-                    + "&des=" + encodeURIComponent("SEVQR " + maDon);
-
-                donHang[maDon] = {
-                    sanPham: don.sanPham,
-                    soTien: gia,
-                    trangThai: "cho_thanh_toan"
-                };
-
-                console.log("Tao don:", maDon, gia);
-
-                res.writeHead(200, {
-                    "Content-Type": "application/json; charset=utf-8"
-                });
-
-                res.end(JSON.stringify({
-                    maDon: maDon,
-                    soTien: gia,
-                    qrUrl: qr,
-                    trangThai: "cho_thanh_toan"
-                }));
-            } catch (err) {
-                res.writeHead(400);
-                res.end(JSON.stringify({
-                    loi: "Du lieu JSON khong hop le"
-                }));
-            }
-        });
+        res.writeHead(200, { "Content-Type": "text/plain" });
+        res.end("SAN_SANG");
     }
 
+    // App APK kiem tra thanh toan
     else if (req.method === "GET" && url.pathname === "/trang-thai") {
-        const maDon = url.searchParams.get("maDon");
-        const don = donHang[maDon];
+        const sp = url.searchParams.get("sanPham");
 
-        res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8"
-        });
+        res.writeHead(200, { "Content-Type": "text/plain" });
 
-        if (!don) {
-            res.end(JSON.stringify({
-                trangThai: "khong_tim_thay"
-            }));
+        if (sp !== sanPham || sanPham === "") {
+            res.end("CHUA_BAT_DAU");
         } else {
-            res.end(JSON.stringify({
-                maDon: maDon,
-                trangThai: don.trangThai,
-                soTien: don.soTien
-            }));
+            res.end(trangThai);
         }
     }
 
+    // Nhan webhook SePay
     else if (req.method === "POST" && url.pathname === "/webhook/sepay") {
         if (!API_KEY ||
             req.headers.authorization !== "Apikey " + API_KEY) {
@@ -128,38 +63,33 @@ const server = http.createServer((req, res) => {
                 const gd = JSON.parse(body);
 
                 const noiDung = String(gd.content || "").toUpperCase();
-                const tienNhan = Number(gd.transferAmount);
+                const soTien = Number(gd.transferAmount);
                 const tienVao =
                     String(gd.transferType || "").toLowerCase() === "in";
 
-                let daCapNhat = false;
+                if (tienVao && trangThai === "CHO_THANH_TOAN") {
+                    if (
+                        sanPham === "TRA" &&
+                        noiDung.includes("SEVQR TRA10K") &&
+                        soTien === 10000
+                    ) {
+                        trangThai = "THANH_CONG";
+                    }
 
-                if (tienVao) {
-                    for (const maDon in donHang) {
-                        const don = donHang[maDon];
-
-                        if (
-                            noiDung.includes(maDon.toUpperCase()) &&
-                            tienNhan === don.soTien &&
-                            don.trangThai === "cho_thanh_toan"
-                        ) {
-                            don.trangThai = "thanh_cong";
-                            daCapNhat = true;
-
-                            console.log("DA THANH TOAN:", maDon);
-                            break;
-                        }
+                    else if (
+                        sanPham === "CAPHE" &&
+                        noiDung.includes("SEVQR CAPHE15K") &&
+                        soTien === 15000
+                    ) {
+                        trangThai = "THANH_CONG";
                     }
                 }
 
                 res.writeHead(200, {
-                    "Content-Type": "application/json; charset=utf-8"
+                    "Content-Type": "application/json"
                 });
+                res.end(JSON.stringify({ success: true }));
 
-                res.end(JSON.stringify({
-                    success: true,
-                    daCapNhat: daCapNhat
-                }));
             } catch (err) {
                 res.writeHead(400);
                 res.end("Du lieu loi");
@@ -176,5 +106,5 @@ const server = http.createServer((req, res) => {
 const PORT = process.env.PORT || 3000;
 
 server.listen(PORT, "0.0.0.0", () => {
-    console.log("Server dang chay tai cong " + PORT);
+    console.log("Render dang chay tai cong " + PORT);
 });
