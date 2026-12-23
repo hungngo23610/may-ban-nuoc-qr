@@ -1,4 +1,4 @@
-để nguyển app thay mỗi code này vào cx đc đúng k const http = require("http");
+const http = require("http");
 const API_KEY = process.env.API_KEY;
 let trangThai = "CHUA_BAT_DAU";
 const server = http.createServer((req, res) => {
