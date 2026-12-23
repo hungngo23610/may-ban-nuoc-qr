@@ -1,11 +1,11 @@
 const http = require("http");
 const API_KEY = process.env.API_KEY;
-let sanPham = "";
+let SanPham = "";
 let trangThai = "CHUA_BAT_DAU";
 const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://localhost");
     if (req.method === "GET" && url.pathname === "/bat-dau") {
-        sanPham = url.searchParams.get("sanPham");
+        SanPham = url.searchParams.get("SanPham");
         trangThai = "CHO_THANH_TOAN";
         res.end("SAN_SANG");
         return;
@@ -28,10 +28,10 @@ const server = http.createServer((req, res) => {
             const soTien = Number(giaoDich.transferAmount);
             const chuyenVao = String(giaoDich.transferType || "").toLowerCase() === "in";
             if (trangThai === "CHO_THANH_TOAN" && chuyenVao) {
-                if (sanPham === "TRA" && soTien === 10000 && noiDung.includes("SEVQR TRA10K")) {
+                if (SanPham === "TRA" && soTien === 10000 && noiDung.includes("SEVQR TRA10K")) {
                     trangThai = "THANH_CONG";
                 }
-                if (sanPham === "CAPHE" && soTien === 15000 && noiDung.includes("SEVQR CAPHE15K")) {
+                if (SanPham === "CAPHE" && soTien === 15000 && noiDung.includes("SEVQR CAPHE15K")) {
                     trangThai = "THANH_CONG";
                 }
             }
